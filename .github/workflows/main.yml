@@ -1,0 +1,182 @@
+# ==========================================
+# 🔥 DUC THENG GAMING 🚀 – FULL VPS SCRIPT 🔥
+# ==========================================
+
+Clear-Host
+
+# ================================
+# 1️⃣ Cấu hình RDP Premium
+# ================================
+Write-Host "🔧 Cấu hình RDP Premium..." -ForegroundColor Yellow
+
+# Mở RDP
+Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' `
+                 -Name "fDenyTSConnections" -Value 0 -Force
+# Tắt NLA nếu cần
+Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' `
+                 -Name "UserAuthentication" -Value 0 -Force
+Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' `
+                 -Name "SecurityLayer" -Value 0 -Force
+
+# Firewall cho phép RDP
+netsh advfirewall firewall delete rule name="RDP-Tailscale" -ErrorAction SilentlyContinue
+netsh advfirewall firewall add rule name="RDP-Tailscale" dir=in action=allow protocol=TCP localport=3389
+
+# Khởi động lại dịch vụ RDP
+Restart-Service -Name TermService -Force
+
+Write-Host "✅ RDP Premium đã được cấu hình!" -ForegroundColor Green
+Start-Sleep 1
+
+# ================================
+# 2️⃣ Tạo tài khoản Premium
+# ================================
+
+Write-Host "🔧 Tạo tài khoản Premium..." -ForegroundColor Yellow
+Add-Type -AssemblyName System.Security
+
+# Password random
+$charSet = @{
+    Upper   = [char[]](65..90)
+    Lower   = [char[]](97..122)
+    Number  = [char[]](48..57)
+    Special = ([char[]](33..47) + [char[]](58..64) + [char[]](91..96) + [char[]](123..126))
+}
+$raw = @()
+$raw += $charSet.Upper | Get-Random -Count 3
+$raw += $charSet.Lower | Get-Random -Count 3
+$raw += $charSet.Number | Get-Random -Count 3
+$raw += $charSet.Special | Get-Random -Count 3
+$password = -join ($raw | Sort-Object { Get-Random })
+
+$securePass = ConvertTo-SecureString $password -AsPlainText -Force
+
+# Tạo user
+New-LocalUser -Name "DucThengGaming" -Password $securePass -AccountNeverExpires
+Add-LocalGroupMember -Group "Administrators" -Member "DucThengGaming"
+Add-LocalGroupMember -Group "Remote Desktop Users" -Member "DucThengGaming"
+
+Write-Host "✅ Tài khoản Premium đã tạo!" -ForegroundColor Green
+Start-Sleep 1
+
+# ================================
+# 3️⃣ Cài đặt & kết nối Tailscale
+# ================================
+
+Write-Host "🔧 Cài đặt Tailscale..." -ForegroundColor Yellow
+
+$tsUrl = "https://pkgs.tailscale.com/stable/tailscale-setup-1.82.0-amd64.msi"
+$installerPath = "$env:TEMP\tailscale.msi"
+
+Invoke-WebRequest -Uri $tsUrl -OutFile $installerPath
+Start-Process msiexec.exe -ArgumentList "/i `"$installerPath`" /quiet /norestart" -Wait
+Remove-Item $installerPath -Force
+
+Write-Host "🔧 Kết nối Tailscale..." -ForegroundColor Yellow
+$authKey = Read-Host "Nhập TAILSCALE_AUTH_KEY" -AsSecureString
+$BSTR = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($authKey)
+$PlainAuthKey = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($BSTR)
+
+& "$env:ProgramFiles\Tailscale\tailscale.exe" up --authkey=$PlainAuthKey --hostname="DucThengGamingVPS"
+
+# Lấy IP Tailscale
+$tsIP = $null
+$retry = 0
+while (-not $tsIP -and $retry -lt 10) {
+    $tsIP = & "$env:ProgramFiles\Tailscale\tailscale.exe" ip -4
+    Start-Sleep -Seconds 3
+    $retry++
+}
+
+if (-not $tsIP) { Write-Host "❌ Không lấy được IP Tailscale!" -ForegroundColor Red }
+
+Write-Host "✅ Tailscale IP: $tsIP" -ForegroundColor Green
+Start-Sleep 1
+
+# ================================
+# 4️⃣ Intro & Menu – DUC THENG GAMING 🚀
+# ================================
+
+Clear-Host
+
+$introText = @(
+"██████╗ ███████╗███╗   ███╗██████╗ ██╗██╗   ██╗███╗   ███╗",
+"██╔══██╗██╔════╝████╗ ████║██╔══██╗██║██║   ██║████╗ ████║",
+"██████╔╝█████╗  ██╔████╔██║██████╔╝██║██║   ██║██╔████╔██║",
+"██╔═══╝ ██╔══╝  ██║╚██╔╝██║██╔══██╗██║╚██╗ ██╔╝██║╚██╔╝██║",
+"██║     ███████╗██║ ╚═╝ ██║██║  ██║██║ ╚████╔╝ ██║ ╚═╝ ██║",
+"╚═╝     ╚══════╝╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝  ╚═╝     ╚═╝"
+)
+
+function Write-Dynamic($text, $color=[ConsoleColor]::Cyan, $speed=25) {
+    foreach ($c in $text.ToCharArray()) {
+        Write-Host -NoNewline $c -ForegroundColor $color
+        Start-Sleep -Milliseconds $speed
+    }
+    Write-Host ""
+}
+
+foreach ($line in $introText) { Write-Dynamic $line -color Cyan -speed 20 }
+Write-Dynamic "🚀 WELCOME TO DUC THENG GAMING 🚀 – PREMIUM EDITION 🚀" -color Yellow -speed 20
+Start-Sleep 1
+
+# ================================
+# Menu & chức năng
+# ================================
+
+function Show-Menu {
+    Clear-Host
+    Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
+    Write-Host "      💎 DUC THENG GAMING 🚀 – PREMIUM 💎" -ForegroundColor Magenta
+    Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
+    Write-Host "1. Dọn rác hệ thống (có đếm thời gian)" -ForegroundColor Yellow
+    Write-Host "2. Hiển thị Tài khoản Premium" -ForegroundColor Magenta
+    Write-Host "3. Thoát" -ForegroundColor Red
+    Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
+}
+
+function Clean-Trash {
+    Write-Host "🧹 Đang dọn rác hệ thống…" -ForegroundColor Yellow
+    $paths = @(
+        "$env:TEMP\*",
+        "C:\Windows\Temp\*",
+        "$env:LocalAppData\Temp\*",
+        "C:\Windows\Prefetch\*",
+        "C:\Windows\SoftwareDistribution\Download\*",
+        "C:\Windows\Logs\*"
+    )
+    $start = Get-Date
+    foreach ($p in $paths) {
+        Get-ChildItem $p -Force -ErrorAction SilentlyContinue | ForEach-Object {
+            Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 10
+        }
+    }
+    $end = Get-Date
+    Write-Host "✅ Hoàn tất dọn rác! Thời gian: $($end-$start).TotalSeconds giây" -ForegroundColor Green
+    Start-Sleep 1
+}
+
+function Show-PremiumAccount {
+    Clear-Host
+    Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
+    Write-Host "         👑 TÀI KHOẢN PREMIUM 👑" -ForegroundColor Magenta
+    Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
+    Write-Host "Tên tài khoản: DucThengGaming" -ForegroundColor Yellow
+    Write-Host "Mật khẩu: $password" -ForegroundColor Yellow
+    Write-Host "Quyền: ADMIN + Remote Desktop Users" -ForegroundColor Cyan
+    Write-Host "Tailscale IP: $tsIP" -ForegroundColor Green
+    Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
+    Read-Host "Nhấn Enter để quay lại menu"
+}
+
+while ($true) {
+    Show-Menu
+    $choice = Read-Host "👉 Chọn chức năng"
+    switch ($choice) {
+        "1" { Clean-Trash }
+        "2" { Show-PremiumAccount }
+        "3" { break }
+        default { Write-Host "❌ Lựa chọn không hợp lệ!" -ForegroundColor Red }
+    }
+}
